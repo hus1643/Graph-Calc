@@ -1,4 +1,4 @@
-#include <glad/glad.h>
+#include <glad.h>
 #include <GLFW/glfw3.h>
 #include <math.h>
 #include <stdio.h>
@@ -64,7 +64,12 @@ void draw_filled_polygon(float cx, float cy, float radius, int segments, float r
         vertices[vertex_count++] = (Vertex){x2, y2, r, g, b};
     }
 }
-
+void rotate(float *x, float *y, float angle){
+    float old_x = *x;
+    float old_y = *y;
+    *x = old_x * cosf(angle) - old_y *sinf(angle);
+    *y = old_x * sinf(angle) + old_y *cosf(angle);
+}
 void draw_grid(void) {
     float half_w = (win_w * 0.5f) / cam_scale;
     float half_h = (win_h * 0.5f) / cam_scale;
@@ -182,14 +187,17 @@ int main(void) {
     glEnableVertexAttribArray(1);
     double last_time = glfwGetTime();
     float x = 0.0f;
+    float angle = PI/6;
+    float px = 5.0f, py = 5.0f;
+    float qx = 2.0f, qy = 4.0f;
     // Render loop
     while (!glfwWindowShouldClose(window)) {
-	double now = glfwGetTime();
-	float dt = (float)(now - last_time);
-	last_time = now;
-	if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
-	    glfwSetWindowShouldClose(window, GLFW_TRUE);
-	}
+        double now = glfwGetTime();
+        float dt = (float)(now - last_time);
+        last_time = now;
+        if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
+            glfwSetWindowShouldClose(window, GLFW_TRUE);
+        }
         glClearColor(0.96f, 0.96f, 0.96f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
 
@@ -198,12 +206,14 @@ int main(void) {
 
         // 2. Do ALL your math & drawing here in C
         draw_grid();
-        draw_line(-2.0f, -1.0f, 3.0f, 4.0f,0.05, 0.14f, 0.45f, 0.0f);
         draw_polygon(x+=2.0f*dt, 0.0f, 5.0f,40 , 0.15f, 0.45f, 0.85f);
-	for(int i = 1; i < 10; i ++)
-	draw_filled_polygon(i,i,1.0f*0.1,4,0.90f-1/i,0.14f,0.14f);	
-	//draw_point(-2.0f,1.0f,2.0f,100,0.90f,0.14f,0.14f);	
-
+        for(int i = 1; i < 10; i ++)
+            draw_filled_polygon(i,i,1.0f*0.1,4,0.90f-1/i,0.14f,0.14f);	
+        //draw_point(-2.0f,1.0f,2.0f,100,0.90f,0.14f,0.14f);	
+        draw_line(px, py, qx, qy,0.05, 0.14f, 0.45f, 0.0f);
+        rotate(&px, &py, angle*dt);
+        rotate(&qx, &qy, angle*dt);
+        
         // 3. Upload & draw in one call
         glUseProgram(program);
         glBindVertexArray(VAO);
