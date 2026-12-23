@@ -188,7 +188,7 @@ int main(void) {
     double last_time = glfwGetTime();
     float x = 0.0f;
     float angle = PI/6;
-    float px = 5.0f, py = 5.0f;
+    //float px = 5.0f, py = 5.0f;
     float qx = 2.0f, qy = 4.0f;
     // Render loop
     while (!glfwWindowShouldClose(window)) {
@@ -206,12 +206,12 @@ int main(void) {
 
         // 2. Do ALL your math & drawing here in C
         draw_grid();
-        draw_polygon(x+=2.0f*dt, 0.0f, 5.0f,40 , 0.15f, 0.45f, 0.85f);
-        for(int i = 1; i < 10; i ++)
-            draw_filled_polygon(i,i,1.0f*0.1,4,0.90f-1/i,0.14f,0.14f);	
+        draw_polygon(x, 0.0f, 5.0f,40 , 0.15f, 0.45f, 0.85f);
+        
+        draw_filled_polygon(qx,qy,1.0f*0.2,4,0.90f,0.14f,0.14f);	
         //draw_point(-2.0f,1.0f,2.0f,100,0.90f,0.14f,0.14f);	
-        draw_line(px, py, qx, qy,0.05, 0.14f, 0.45f, 0.0f);
-        rotate(&px, &py, angle*dt);
+        draw_line(0, 0, qx, qy,0.05, 0.14f, 0.45f, 0.0f);
+        //rotate(&px, &py, angle*dt);
         rotate(&qx, &qy, angle*dt);
         
         // 3. Upload & draw in one call
