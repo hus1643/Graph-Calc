@@ -23,13 +23,13 @@ static Vertex vertices[MAX_VERTICES];
 static int vertex_count = 0;
 
 // Camera / coordinate space (edit freely in C)
-static float cam_scale = 50.0f; // pixels per math unit
+//static float cam_scale = 50.0f; // pixels per math unit
 static int win_w = 800, win_h = 600;
 
-// Convert math coords -> OpenGL NDC [-1, 1]
-static void math_to_ndc(float mx, float my, float *nx, float *ny) {
-    *nx = (mx * cam_scale) / (win_w * 0.5f);
-    *ny = (my * cam_scale) / (win_h * 0.5f);
+// Convert screen coords -> OpenGL NDC [-1, 1]
+static void screen_to_ndc(Vec2 sc, float *nx, float *ny) {
+    *nx = (2.0f * sc.x / win_w) - 1.0f;
+    *ny = 1.0f - (2.0f * sc.y / win_h);
 }
 
 // --- C Drawing Helpers ---
@@ -38,7 +38,7 @@ void clear_lines(void) {
 }
 
 void draw_polygon(Vec2 centre, float radius, int segments,float r, float g, float b) {
-    float weight = 0.1;
+    float weight = 2.0f;
     float angleOffset;
     if(segments % 2 == 0){
         angleOffset = PI/4;
@@ -58,17 +58,23 @@ void draw_polygon(Vec2 centre, float radius, int segments,float r, float g, floa
 
 void draw_filled_polygon(Vec2 centre, float radius, int segments, float r, float g, float b) {
     if (vertex_count + segments * 3 > MAX_VERTICES) return;
-
+    float angleOffset;
+    if(segments % 2 == 0){
+        angleOffset = PI/4;
+    }else{
+        angleOffset = PI/2;
+    }
     float ncx, ncy;
-    math_to_ndc(centre.x, centre.y, &ncx, &ncy);
+    screen_to_ndc(centre, &ncx, &ncy);
 
     for (int i = 0; i < segments; i++) {
         float a1 = (2.0f * PI * i) / segments;
         float a2 = (2.0f * PI * (i + 1)) / segments;
-
+        Vec2 p1 = {centre.x + cosf(a1+angleOffset) * radius, centre.y + sinf(a1+angleOffset) * radius};
+        Vec2 p2 = {centre.x + cosf(a2+angleOffset) * radius, centre.y + sinf(a2+angleOffset) * radius};
         float x1, y1, x2, y2;
-        math_to_ndc(centre.x + cosf(a1) * radius, centre.y + sinf(a1) * radius, &x1, &y1);
-        math_to_ndc(centre.x + cosf(a2) * radius, centre.y + sinf(a2) * radius, &x2, &y2);
+        screen_to_ndc(p1, &x1, &y1);
+        screen_to_ndc(p2, &x2, &y2);
 
         vertices[vertex_count++] = (Vertex){ncx, ncy, r, g, b};
         vertices[vertex_count++] = (Vertex){x1, y1, r, g, b};
@@ -85,21 +91,11 @@ Vec2 rotate(Vec2 Centre, Vec2 p,float angle){
     };
     return (Vec2){T.x+Centre.x,T.y+Centre.y};
 }
-void draw_grid(void) {
-    float half_w = (win_w * 0.5f) / cam_scale;
-    float half_h = (win_h * 0.5f) / cam_scale;
-    float weight = 0.05f;
-    // Grid lines
-    for (int x = (int)floorf(-half_w); x <= (int)ceilf(half_w); x++) {
-        draw_line((float)x, -half_h, (float)x, half_h,weight, 0.82f, 0.82f, 0.82f);
-    }
-    for (int y = (int)floorf(-half_h); y <= (int)ceilf(half_h); y++) {
-        draw_line(-half_w, (float)y, half_w, (float)y, weight,0.82f, 0.82f, 0.82f);
-    }
-
+void draw_axis(void) {
+    float weight = 2.0f;
     // Axes
-    draw_line(-half_w, 0, half_w, 0, weight*1.25,0.15f, 0.15f, 0.15f);
-    draw_line(0, -half_h, 0, half_h, weight*1.25,0.15f, 0.15f, 0.15f);
+    draw_line(0.0f, win_h * 0.5f, win_w, win_h*0.5f, weight*2.0f,0.15f, 0.15f, 0.15f);
+    draw_line(win_w* 0.5f, 0.0f, win_w*0.5f, win_h, weight*2.0f,0.15f, 0.15f, 0.15f);
 }
 
 void draw_line(float x1, float y1, float x2, float y2, float thickness, float r, float g, float b) {
@@ -113,12 +109,15 @@ void draw_line(float x1, float y1, float x2, float y2, float thickness, float r,
     // Perpendicular offset (half thickness on each side)
     float nx = (-dy / len) * (thickness * 0.5f);
     float ny = ( dx / len) * (thickness * 0.5f);
-
+    Vec2 p1 = {x1 + nx, y1 + ny};
+    Vec2 p2 = {x1 - nx, y1 - ny};
+    Vec2 p3 = {x2 + nx, y2 + ny};
+    Vec2 p4 = {x2 - nx, y2 - ny};
     float p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y;
-    math_to_ndc(x1 + nx, y1 + ny, &p1x, &p1y);
-    math_to_ndc(x1 - nx, y1 - ny, &p2x, &p2y);
-    math_to_ndc(x2 + nx, y2 + ny, &p3x, &p3y);
-    math_to_ndc(x2 - nx, y2 - ny, &p4x, &p4y);
+    screen_to_ndc(p1, &p1x, &p1y);
+    screen_to_ndc(p2, &p2x, &p2y);
+    screen_to_ndc(p3, &p3x, &p3y);
+    screen_to_ndc(p4, &p4x, &p4y);
 
     // Triangle 1
     vertices[vertex_count++] = (Vertex){p1x, p1y, r, g, b};
@@ -156,13 +155,15 @@ int main(void) {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
 
     GLFWwindow* window = glfwCreateWindow(win_w, win_h, "Math Engine", NULL, NULL);
     glfwMakeContextCurrent(window);
+    glfwSwapInterval(1);
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
     gladLoadGLLoader((GLADloadproc)glfwGetProcAddress);
 
-    glfwGetFramebufferSize(window, &win_w, &win_h);
+    //glfwGetFramebufferSize(window, &win_w, &win_h);
     glViewport(0, 0, win_w, win_h);
 
     // Compile pass-through shaders once
@@ -201,11 +202,9 @@ int main(void) {
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)(2 * sizeof(float)));
     glEnableVertexAttribArray(1);
     double last_time = glfwGetTime();
-    float angle = PI/6;
-
-
-    Vec2 P = {3.0f,3.0f};
-    Vec2 C = {1.0f,1.0f};
+    float radius = 40;
+    float vx = 200.0f;
+    Vec2 C = {win_w*0.5f,win_h*0.5f};
     // Render loop
     while (!glfwWindowShouldClose(window)) {
         double now = glfwGetTime();
@@ -219,15 +218,17 @@ int main(void) {
 
         // 1. Clear array
         clear_lines();
-        draw_grid();
+        draw_axis();
         // 2. Do ALL your math & drawing here in C
-        Vec2 t = rotate(C,P,angle+=1.0f*dt);
-        draw_filled_polygon(t,1.0f*0.5,100,0.90f,0.14f,0.14f);
-        draw_polygon((Vec2){0,0},1.0f,3,0.1,0.3,0.6);
-        draw_line(C.x,C.y,t.x,t.y,0.2f,0.5,0.5,0.1);
-        //draw_filled_polygon(P.x,P.y,1.0f*0.5,4,0.90f,0.14f,0.14f);
-        draw_filled_polygon(C,1.0f*0.5,3,0.20f,0.84f,0.14f);
-        
+        draw_filled_polygon(C,radius,40,0.20f,0.84f,0.14f);
+        C.x += vx*dt;
+        draw_filled_polygon((Vec2){100,400},30.0f,4,0.50f,0.23f,0.80f);
+        if(C.x + radius >= win_w || C.x - radius <= 0){
+            vx= -vx;
+        }
+        printf("FPS: %.1f\n", 1.0 / dt);
+        if (dt > 0.05f)
+            dt = 0.05f;
         // 3. Upload & draw in one call
         glUseProgram(program);
         glBindVertexArray(VAO);
