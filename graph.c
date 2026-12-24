@@ -12,6 +12,12 @@ typedef struct {
     float x, y;
     float r, g, b;
 } Vertex;
+typedef struct Vec2
+{
+    float x;
+    float y;
+}Vec2;
+
 
 static Vertex vertices[MAX_VERTICES];
 static int vertex_count = 0;
@@ -31,44 +37,53 @@ void clear_lines(void) {
     vertex_count = 0;
 }
 
-void draw_polygon(float cx, float cy, float radius, int segments,
-float r, float g, float b) {
+void draw_polygon(Vec2 centre, float radius, int segments,float r, float g, float b) {
     float weight = 0.1;
+    float angleOffset;
+    if(segments % 2 == 0){
+        angleOffset = PI/4;
+    }else{
+        angleOffset = PI/2;
+    }
     for (int i = 0; i < segments; i++) {
         float a1 = (2.0f * PI * i) / segments;
         float a2 = (2.0f * PI * (i + 1)) / segments;
         draw_line(
-            cx + cosf(a1) * radius, cy + sinf(a1) * radius,
-            cx + cosf(a2) * radius, cy + sinf(a2) * radius,
+            centre.x + cosf(a1+angleOffset) * radius, centre.y + sinf(a1+angleOffset) * radius,
+            centre.x + cosf(a2+angleOffset) * radius, centre.y + sinf(a2+angleOffset) * radius,
             weight,r, g, b
         );
     }
 }
 
-void draw_filled_polygon(float cx, float cy, float radius, int segments, float r, float g, float b) {
+void draw_filled_polygon(Vec2 centre, float radius, int segments, float r, float g, float b) {
     if (vertex_count + segments * 3 > MAX_VERTICES) return;
 
     float ncx, ncy;
-    math_to_ndc(cx, cy, &ncx, &ncy);
+    math_to_ndc(centre.x, centre.y, &ncx, &ncy);
 
     for (int i = 0; i < segments; i++) {
         float a1 = (2.0f * PI * i) / segments;
         float a2 = (2.0f * PI * (i + 1)) / segments;
 
         float x1, y1, x2, y2;
-        math_to_ndc(cx + cosf(a1) * radius, cy + sinf(a1) * radius, &x1, &y1);
-        math_to_ndc(cx + cosf(a2) * radius, cy + sinf(a2) * radius, &x2, &y2);
+        math_to_ndc(centre.x + cosf(a1) * radius, centre.y + sinf(a1) * radius, &x1, &y1);
+        math_to_ndc(centre.x + cosf(a2) * radius, centre.y + sinf(a2) * radius, &x2, &y2);
 
         vertices[vertex_count++] = (Vertex){ncx, ncy, r, g, b};
         vertices[vertex_count++] = (Vertex){x1, y1, r, g, b};
         vertices[vertex_count++] = (Vertex){x2, y2, r, g, b};
     }
 }
-void rotate(float *x, float *y, float angle){
-    float old_x = *x;
-    float old_y = *y;
-    *x = old_x * cosf(angle) - old_y *sinf(angle);
-    *y = old_x * sinf(angle) + old_y *cosf(angle);
+Vec2 rotate(Vec2 Centre, Vec2 p,float angle){
+    float c = cosf(angle);
+    float s = sinf(angle);
+    Vec2 W = {p.x-Centre.x,p.y-Centre.y};
+    Vec2 T = {
+        W.x * c - W.y * s,
+        W.x * s + W.y * c
+    };
+    return (Vec2){T.x+Centre.x,T.y+Centre.y};
 }
 void draw_grid(void) {
     float half_w = (win_w * 0.5f) / cam_scale;
@@ -186,10 +201,11 @@ int main(void) {
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)(2 * sizeof(float)));
     glEnableVertexAttribArray(1);
     double last_time = glfwGetTime();
-    float x = 0.0f;
     float angle = PI/6;
-    //float px = 5.0f, py = 5.0f;
-    float qx = 2.0f, qy = 4.0f;
+
+
+    Vec2 P = {3.0f,3.0f};
+    Vec2 C = {1.0f,1.0f};
     // Render loop
     while (!glfwWindowShouldClose(window)) {
         double now = glfwGetTime();
@@ -203,16 +219,14 @@ int main(void) {
 
         // 1. Clear array
         clear_lines();
-
-        // 2. Do ALL your math & drawing here in C
         draw_grid();
-        draw_polygon(x, 0.0f, 5.0f,40 , 0.15f, 0.45f, 0.85f);
-        
-        draw_filled_polygon(qx,qy,1.0f*0.2,4,0.90f,0.14f,0.14f);	
-        //draw_point(-2.0f,1.0f,2.0f,100,0.90f,0.14f,0.14f);	
-        draw_line(0, 0, qx, qy,0.05, 0.14f, 0.45f, 0.0f);
-        //rotate(&px, &py, angle*dt);
-        rotate(&qx, &qy, angle*dt);
+        // 2. Do ALL your math & drawing here in C
+        Vec2 t = rotate(C,P,angle+=1.0f*dt);
+        draw_filled_polygon(t,1.0f*0.5,100,0.90f,0.14f,0.14f);
+        draw_polygon((Vec2){0,0},1.0f,3,0.1,0.3,0.6);
+        draw_line(C.x,C.y,t.x,t.y,0.2f,0.5,0.5,0.1);
+        //draw_filled_polygon(P.x,P.y,1.0f*0.5,4,0.90f,0.14f,0.14f);
+        draw_filled_polygon(C,1.0f*0.5,4,0.20f,0.84f,0.14f);
         
         // 3. Upload & draw in one call
         glUseProgram(program);
