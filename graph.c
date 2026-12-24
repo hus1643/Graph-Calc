@@ -226,7 +226,7 @@ int main(void) {
         draw_polygon((Vec2){0,0},1.0f,3,0.1,0.3,0.6);
         draw_line(C.x,C.y,t.x,t.y,0.2f,0.5,0.5,0.1);
         //draw_filled_polygon(P.x,P.y,1.0f*0.5,4,0.90f,0.14f,0.14f);
-        draw_filled_polygon(C,1.0f*0.5,4,0.20f,0.84f,0.14f);
+        draw_filled_polygon(C,1.0f*0.5,3,0.20f,0.84f,0.14f);
         
         // 3. Upload & draw in one call
         glUseProgram(program);
