@@ -6,10 +6,8 @@
 
 #define MAX_VERTICES 200000
 #define PI 3.14159265358979323846f
-#define  CIRCLE 30
-// Camera / coordinate space (edit freely in C)
-//static float cam_scale = 50.0f; // pixels per math unit
-static int win_w = 800, win_h = 600;
+enum { CIRCLE = 30 ,SQUARE = 4, TRIANGLE = 3, PENTAGON = 5 };
+static int WIN_W = 800, WIN_H = 600;
 
 // Each vertex is (x, y, r, g, b) in math coordinates
 typedef struct {
@@ -41,14 +39,14 @@ Vec3 vec3Add(Vec3 P, Vec3 Q){
 }
 Vec2 project(Vec3 P) {
     if (P.z < 0.01f) P.z = 0.01f;
-    float aspect = (float)win_w / (float)win_h;
+    float aspect = (float)WIN_W / (float)WIN_H;
     return (Vec2){ 
         (P.x / P.z) / aspect, 
         P.y / P.z 
     };
 }
 void bounce_in_screen(Body *b) {
-    float aspect = (float)win_w / (float)win_h;
+    float aspect = (float)WIN_W / (float)WIN_H;
     float max_x = aspect * b->pos.z;
     float max_y = b->pos.z;
 
@@ -122,7 +120,7 @@ Vec3 rotateY(Vec3 centre, Vec3 p, float angle) {
 }
 void drawAxis(void) {
     float z = 1.0f;
-    float aspect = (float)win_w / (float)win_h;
+    float aspect = (float)WIN_W / (float)WIN_H;
     drawLine((Vec3){-aspect,  0.0f, z}, (Vec3){aspect, 0.0f, z}, 0.005f, 0.15f, 0.15f, 0.15f);
     drawLine((Vec3){   0.0f, -1.0f, z}, (Vec3){  0.0f, 1.0f, z}, 0.005f, 0.15f, 0.15f, 0.15f);
 }
@@ -134,7 +132,7 @@ void drawLine(Vec3 p, Vec3 q, float thickness, float r, float g, float b) {
     Vec2 p1 = project(p);
     Vec2 p2 = project(q);
 
-    float aspect = (float)win_w / (float)win_h;
+    float aspect = (float)WIN_W / (float)WIN_H;
 
     // Direction in aspect-corrected space so thickness is uniform at all angles
     float dx = (p2.x - p1.x) * aspect;
@@ -179,8 +177,8 @@ static char* read_file(const char* path) {
 
 static void framebuffer_size_callback(GLFWwindow* window, int w, int h) {
     (void)window;
-    win_w = w;
-    win_h = h;
+    WIN_W = w;
+    WIN_H = h;
     glViewport(0, 0, w, h);
 }
 
@@ -191,14 +189,14 @@ int main(void) {
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     //glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
 
-    GLFWwindow* window = glfwCreateWindow(win_w, win_h, "Math Engine", NULL, NULL);
+    GLFWwindow* window = glfwCreateWindow(WIN_W, WIN_H, "Math Engine", NULL, NULL);
     glfwMakeContextCurrent(window);
     glfwSwapInterval(1);
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
     gladLoadGLLoader((GLADloadproc)glfwGetProcAddress);
 
-    glfwGetFramebufferSize(window, &win_w, &win_h);
-    glViewport(0, 0, win_w, win_h);
+    glfwGetFramebufferSize(window, &WIN_W, &WIN_H);
+    glViewport(0, 0, WIN_W, WIN_H);
 
     // Compile pass-through shaders once
     char* vs_src = read_file("vertex.glsl");
@@ -263,14 +261,15 @@ int main(void) {
         clearLines();
         drawAxis();           
         // 2. Do ALL math & drawing here in C
+        drawShapeFilled((Vec3){0,0,1},0.2,TRIANGLE,0.1,0.44,0.44);
+        drawShapeFilled((Vec3){0,-0.5,1},0.2,SQUARE,0.1,0.44,0.44);
+        drawShapeFilled((Vec3){0.5,-0.5,1},0.2,PENTAGON,0.1,0.44,0.44);
 
         for (int i = 0; i < count; i++) {
             bodies[i].pos.x += bodies[i].vel.x * dt;
             bodies[i].pos.y += bodies[i].vel.y * dt;
             bounce_in_screen(&bodies[i]);
-
-            drawShapeFilled(bodies[i].pos, bodies[i].radius, CIRCLE,
-                bodies[i].r, bodies[i].g, bodies[i].b);
+            drawShapeFilled(bodies[i].pos, bodies[i].radius, CIRCLE, bodies[i].r, bodies[i].g, bodies[i].b);
         }
 
         // 3. Upload & draw in one call
@@ -290,29 +289,51 @@ int main(void) {
     glfwTerminate();
     return 0;
 }
-
 void drawShapeFilled(Vec3 centre, float radius, int segments, float r, float g, float b) {
-    if (vertex_count + segments * 3 > MAX_VERTICES) return;
-    float angleOffset = -PI/2;
-    Vec2 projected_centre = project(centre);
+    if (segments < 3 || vertex_count + segments * 3 > MAX_VERTICES) return;
+
+    float z = (centre.z < 0.01f) ? 0.01f : centre.z;
+    float aspect = (float)WIN_W / (float)WIN_H;
+
+    // Precompute projection scale once (since z is constant for the whole shape)
+    float inv_zx = 1.0f / (z * aspect);
+    float inv_zy = 1.0f / z;
+
+    float cx = centre.x * inv_zx;
+    float cy = centre.y * inv_zy;
+
+    // Step angle and rotation matrix constants (only trig calls in the entire function)
+    float step = (2.0f * PI) / segments;
+    float cos_step = cosf(step);
+    float sin_step = sinf(step);
+
+    // Align bottom edge flat for any regular n-gon
+    float start_angle = -PI * 0.5f - (PI / segments);
+
+    // Initial offset vector on the circle in world space
+    float rx = cosf(start_angle) * radius;
+    float ry = sinf(start_angle) * radius;
+
+    // Previous projected vertex
+    float prev_x = cx + rx * inv_zx;
+    float prev_y = cy + ry * inv_zy;
 
     for (int i = 0; i < segments; i++) {
-        float a1 = (2.0f * PI * i) / segments;
-        float a2 = (2.0f * PI * (i + 1)) / segments;
-        Vec3 p1 = {
-            centre.x + cosf(a1+angleOffset) * radius, 
-            centre.y + sinf(a1+angleOffset) * radius,
-            centre.z
-        };
-        Vec3 p2 = {
-            centre.x + cosf(a2+angleOffset) * radius, 
-            centre.y + sinf(a2+angleOffset) * radius,
-            centre.z
-        };
-        Vec2 q1 = project(p1);
-        Vec2 q2 = project(p2);
-        vertices[vertex_count++] = (Vertex){projected_centre.x, projected_centre.y, r, g, b};
-        vertices[vertex_count++] = (Vertex){q1.x, q1.y, r, g, b};
-        vertices[vertex_count++] = (Vertex){q2.x, q2.y, r, g, b};
+        // Rotate offset vector by one step
+        float next_rx = rx * cos_step - ry * sin_step;
+        float next_ry = rx * sin_step + ry * cos_step;
+        rx = next_rx;
+        ry = next_ry;
+
+        // Current projected vertex
+        float curr_x = cx + rx * inv_zx;
+        float curr_y = cy + ry * inv_zy;
+
+        vertices[vertex_count++] = (Vertex){cx,     cy,     r, g, b};
+        vertices[vertex_count++] = (Vertex){prev_x, prev_y, r, g, b};
+        vertices[vertex_count++] = (Vertex){curr_x, curr_y, r, g, b};
+
+        prev_x = curr_x;
+        prev_y = curr_y;
     }
 }
