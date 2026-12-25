@@ -6,7 +6,7 @@
 
 #define MAX_VERTICES 200000
 #define PI 3.14159265358979323846f
-
+#define  CIRCLE 25
 // Camera / coordinate space (edit freely in C)
 //static float cam_scale = 50.0f; // pixels per math unit
 static int win_w = 800, win_h = 600;
@@ -27,9 +27,15 @@ typedef struct Vec3{
     float z;
 }Vec3;
 
+typedef struct {
+    Vec3 pos;
+    Vec3 vel;
+    float radius;
+    float r, g, b;
+} Body;
 
-void project_filled_polygon(Vec3 centre, float radius, int segments, float r, float g, float b);
-void draw_line_3d(Vec3 p, Vec3 q, float thickness, float r, float g, float b);
+void drawShapeFilled(Vec3 centre, float radius, int segments, float r, float g, float b);
+void drawLine(Vec3 p, Vec3 q, float thickness, float r, float g, float b);
 Vec3 vec3Add(Vec3 P, Vec3 Q){
     return (Vec3){P.x + Q.x,P.y+Q.y,P.z+Q.z};
 }
@@ -41,15 +47,36 @@ Vec2 project(Vec3 P) {
         P.y / P.z 
     };
 }
+void bounce_in_screen(Body *b) {
+    float aspect = (float)win_w / (float)win_h;
+    float max_x = aspect * b->pos.z;
+    float max_y = b->pos.z;
 
+    if (b->pos.x + b->radius >= max_x) {
+        b->pos.x = max_x - b->radius;
+        b->vel.x = -fabsf(b->vel.x);
+    } else if (b->pos.x - b->radius <= -max_x) {
+        b->pos.x = -max_x + b->radius;
+        b->vel.x = fabsf(b->vel.x);
+    }
+
+    if (b->pos.y + b->radius >= max_y) {
+        b->pos.y = max_y - b->radius;
+        b->vel.y = -fabsf(b->vel.y);
+    } else if (b->pos.y - b->radius <= -max_y) {
+        b->pos.y = -max_y + b->radius;
+        b->vel.y = fabsf(b->vel.y);
+    }
+}
 static Vertex vertices[MAX_VERTICES];
 static int vertex_count = 0;
 
 // --- C Drawing Helpers ---
-void clear_lines(void) {
+void clearLines(void) {
     vertex_count = 0;
 }
-void project_polygon(Vec3 centre, float radius, int segments, float thickness, float r, float g, float b) {
+// specify thikness of the borders
+void drawShape(Vec3 centre, float radius, int segments, float thickness, float r, float g, float b) {
     float angleOffset = (segments % 2 == 0) ? (PI / 4.0f) : (PI / 2.0f);
 
     for (int i = 0; i < segments; i++) {
@@ -67,29 +94,41 @@ void project_polygon(Vec3 centre, float radius, int segments, float thickness, f
             centre.z
         };
 
-        draw_line_3d(p1, p2, thickness, r, g, b);
+        drawLine(p1, p2, thickness, r, g, b);
     }
 }
 
-Vec2 rotate(Vec2 Centre, Vec2 p,float angle){
+Vec3 rotateY(Vec3 centre, Vec3 p, float angle) {
     float c = cosf(angle);
     float s = sinf(angle);
-    Vec2 W = {p.x-Centre.x,p.y-Centre.y};
-    Vec2 T = {
-        W.x * c - W.y * s,
-        W.x * s + W.y * c
+
+    Vec3 w = {
+        p.x - centre.x,
+        p.y - centre.y,
+        p.z - centre.z
     };
-    return (Vec2){T.x+Centre.x,T.y+Centre.y};
+
+    Vec3 t = {
+         w.x * c + w.z * s,
+         w.y,
+        -w.x * s + w.z * c
+    };
+
+    return (Vec3){
+        t.x + centre.x,
+        t.y + centre.y,
+        t.z + centre.z
+    };
 }
-void draw_axis(void) {
+void drawAxis(void) {
     float z = 1.0f;
     float aspect = (float)win_w / (float)win_h;
-    draw_line_3d((Vec3){-aspect,  0.0f, z}, (Vec3){aspect, 0.0f, z}, 0.005f, 0.15f, 0.15f, 0.15f);
-    draw_line_3d((Vec3){   0.0f, -1.0f, z}, (Vec3){  0.0f, 1.0f, z}, 0.005f, 0.15f, 0.15f, 0.15f);
+    drawLine((Vec3){-aspect,  0.0f, z}, (Vec3){aspect, 0.0f, z}, 0.005f, 0.15f, 0.15f, 0.15f);
+    drawLine((Vec3){   0.0f, -1.0f, z}, (Vec3){  0.0f, 1.0f, z}, 0.005f, 0.15f, 0.15f, 0.15f);
 }
 
 
-void draw_line_3d(Vec3 p, Vec3 q, float thickness, float r, float g, float b) {
+void drawLine(Vec3 p, Vec3 q, float thickness, float r, float g, float b) {
     if (vertex_count + 6 > MAX_VERTICES) return;
 
     Vec2 p1 = project(p);
@@ -197,12 +236,18 @@ int main(void) {
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)(2 * sizeof(float)));
     glEnableVertexAttribArray(1);
     double last_time = glfwGetTime();
-    float CIRCLE = 40;
-    Vec3 C = {0.70f,-0.8f,2.0f};
-    float radius = 0.2f;
-    float vx = 2.0f;
-    float vy = 2.0f;
+    Body bodies[] = {
+        { { 0.7f, -0.8f, 1.5f}, { 1.2f, 1.0f, 0.0f}, .radius = 0.2f, 0.6f, 0.2f, 0.8f },
+        { {-0.5f,  0.5f, 2.0f}, {-0.9f, 1.1f, 0.0f}, .radius = 0.2f, 0.2f, 0.2f, 0.8f },
+    };
+    int count = sizeof(bodies) / sizeof(bodies[0]);
 
+
+    Vec3 C = {0.0f,0.0f,2.0f};
+    Vec3 P = {0.0f,0.1f,1.0f};
+    float radius = 0.2f;
+
+    float angle = 1.0f;
     // Render loop
     while (!glfwWindowShouldClose(window)) {
         double now = glfwGetTime();
@@ -217,32 +262,29 @@ int main(void) {
         glClear(GL_COLOR_BUFFER_BIT);
 
         // 1. Clear array
-        clear_lines();
-        //draw_axis();
+        clearLines();
+        drawAxis();
+        for (int i = 0; i < count; i++) {
+            bodies[i].pos.x += bodies[i].vel.x * dt;
+            bodies[i].pos.y += bodies[i].vel.y * dt;
+            bounce_in_screen(&bodies[i]);
+
+            drawShapeFilled(bodies[i].pos, bodies[i].radius, CIRCLE,
+                bodies[i].r, bodies[i].g, bodies[i].b);
+        }
+            
         // 2. Do ALL math & drawing here in C
-        project_filled_polygon(C,radius,CIRCLE,0.17,0.8,0.3);
-        float aspect = (float)win_w / (float)win_h;
-        float max_x = aspect * C.z;
-        float max_y = C.z;
+        Vec3 rotP = rotateY(C, P, angle += 1.0f * dt);
 
-        if (C.x + radius >= max_x) {
-            C.x = max_x - radius;
-            vx = -fabsf(vx);
-        } else if (C.x - radius <= -max_x) {
-            C.x = -max_x + radius;
-            vx = fabsf(vx);
+        if (rotP.z > C.z) {
+            // P is behind C: draw P first, then C on top
+            drawShapeFilled(rotP, radius, CIRCLE, 0.77f, 0.1f, 0.3f);
+            drawShapeFilled(C, radius, CIRCLE, 0.17f, 0.8f, 0.3f);
+        } else {
+            // P is in front of C: draw C first, then P on top
+            drawShapeFilled(C, radius, CIRCLE, 0.17f, 0.8f, 0.3f);
+            drawShapeFilled(rotP, radius, CIRCLE, 0.77f, 0.1f, 0.3f);
         }
-
-        if (C.y + radius >= max_y) {
-            C.y = max_y - radius;
-            vy = -fabsf(vy);
-        } else if (C.y - radius <= -max_y) {
-            C.y = -max_y + radius;
-            vy = fabsf(vy);
-        }
-        C.x += vx *dt;
-        C.y += vy*dt;
-
         // 3. Upload & draw in one call
         glUseProgram(program);
         glBindVertexArray(VAO);
@@ -261,7 +303,7 @@ int main(void) {
     return 0;
 }
 
-void project_filled_polygon(Vec3 centre, float radius, int segments, float r, float g, float b) {
+void drawShapeFilled(Vec3 centre, float radius, int segments, float r, float g, float b) {
     if (vertex_count + segments * 3 > MAX_VERTICES) return;
     float angleOffset = -PI/2;
     Vec2 projected_centre = project(centre);
