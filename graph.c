@@ -14,6 +14,7 @@ typedef struct {
     float x, y;
     float r, g, b;
 } Vertex;
+
 typedef struct Vec2{
     float x;
     float y;
@@ -181,7 +182,11 @@ static void framebuffer_size_callback(GLFWwindow* window, int w, int h) {
     WIN_H = h;
     glViewport(0, 0, w, h);
 }
-
+void whichGPU(void){
+    printf("Renderer: %s\n", glGetString(GL_RENDERER));
+    printf("Vendor:   %s\n", glGetString(GL_VENDOR));
+    printf("Version:  %s\n", glGetString(GL_VERSION));
+}
 int main(void) {
     glfwInit();
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
@@ -233,9 +238,13 @@ int main(void) {
     // Attribute 1: color (r, g, b)
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)(2 * sizeof(float)));
     glEnableVertexAttribArray(1);
+
+    // verify im using the GPU
+    whichGPU();
+    // ----------------------------------------------------------------------------- //
     double last_time = glfwGetTime();
     Body bodies[] = {
-        { {0.7f, -0.8f, 1.5f}, {1.2f, 1.0f, 0.0f}, .radius = 0.42f, 0.64f, 0.2f, 0.8f },
+        { {0.7f, -0.8f, 2.5f}, {1.2f, 1.0f, 0.0f}, .radius = 0.35f, 0.64f, 0.2f, 0.8f },
         { {0.5f,  0.5f, 2.0f}, {0.5f, 1.1f, 0.0f}, .radius = 0.37f, 0.52f, 0.62f, 0.8f },
         { {-0.5f,  -0.5f, 2.0f}, {-0.8f, 1.2f, 0.0f}, .radius = 0.27f, 0.92f, 0.1f, 0.6f },
         { {-0.5f,  -0.5f, 2.0f}, {-0.9f, 2.1f, 0.0f}, .radius = 0.32f, 0.42f, 0.52f, 0.61f },
