@@ -28,49 +28,46 @@ typedef struct Vec3{
 }Vec3;
 
 
-void draw_line(float x1, float y1, float x2, float y2, float thickness, float r, float g, float b);
 void project_filled_polygon(Vec3 centre, float radius, int segments, float r, float g, float b);
-
+void draw_line_3d(Vec3 p, Vec3 q, float thickness, float r, float g, float b);
 Vec3 vec3Add(Vec3 P, Vec3 Q){
     return (Vec3){P.x + Q.x,P.y+Q.y,P.z+Q.z};
 }
 Vec2 project(Vec3 P) {
-    if (P.z == 0) P.z = 1;
+    if (P.z < 0.01f) P.z = 0.01f;
     float aspect = (float)win_w / (float)win_h;
-    return (Vec2){ (P.x / P.z) / aspect, P.y / P.z };
+    return (Vec2){ 
+        (P.x / P.z) / aspect, 
+        P.y / P.z 
+    };
 }
 
 static Vertex vertices[MAX_VERTICES];
 static int vertex_count = 0;
 
-
-// Convert screen coords -> OpenGL NDC [-1, 1]
-static void screen_to_ndc(Vec2 sc, float *nx, float *ny) {
-    *nx = (2.0f * sc.x / win_w) - 1.0f;
-    *ny = 1.0f - (2.0f * sc.y / win_h);
-}
-
 // --- C Drawing Helpers ---
 void clear_lines(void) {
     vertex_count = 0;
 }
+void project_polygon(Vec3 centre, float radius, int segments, float thickness, float r, float g, float b) {
+    float angleOffset = (segments % 2 == 0) ? (PI / 4.0f) : (PI / 2.0f);
 
-void draw_polygon(Vec2 centre, float radius, int segments,float r, float g, float b) {
-    float weight = 2.0f;
-    float angleOffset;
-    if(segments % 2 == 0){
-        angleOffset = PI/4;
-    }else{
-        angleOffset = PI/2;
-    }
     for (int i = 0; i < segments; i++) {
-        float a1 = (2.0f * PI * i) / segments;
-        float a2 = (2.0f * PI * (i + 1)) / segments;
-        draw_line(
-            centre.x + cosf(a1+angleOffset) * radius, centre.y + sinf(a1+angleOffset) * radius,
-            centre.x + cosf(a2+angleOffset) * radius, centre.y + sinf(a2+angleOffset) * radius,
-            weight,r, g, b
-        );
+        float a1 = (2.0f * PI * i) / segments + angleOffset;
+        float a2 = (2.0f * PI * (i + 1)) / segments + angleOffset;
+
+        Vec3 p1 = {
+            centre.x + cosf(a1) * radius,
+            centre.y + sinf(a1) * radius,
+            centre.z
+        };
+        Vec3 p2 = {
+            centre.x + cosf(a2) * radius,
+            centre.y + sinf(a2) * radius,
+            centre.z
+        };
+
+        draw_line_3d(p1, p2, thickness, r, g, b);
     }
 }
 
@@ -85,42 +82,46 @@ Vec2 rotate(Vec2 Centre, Vec2 p,float angle){
     return (Vec2){T.x+Centre.x,T.y+Centre.y};
 }
 void draw_axis(void) {
-    float weight = 2.0f;
-    // Axes
-    draw_line(0.0f, win_h * 0.5f, win_w, win_h*0.5f, weight*2.0f,0.15f, 0.15f, 0.15f);
-    draw_line(win_w* 0.5f, 0.0f, win_w*0.5f, win_h, weight*2.0f,0.15f, 0.15f, 0.15f);
+    float z = 1.0f;
+    float aspect = (float)win_w / (float)win_h;
+    draw_line_3d((Vec3){-aspect,  0.0f, z}, (Vec3){aspect, 0.0f, z}, 0.005f, 0.15f, 0.15f, 0.15f);
+    draw_line_3d((Vec3){   0.0f, -1.0f, z}, (Vec3){  0.0f, 1.0f, z}, 0.005f, 0.15f, 0.15f, 0.15f);
 }
 
 
-void draw_line(float x1, float y1, float x2, float y2, float thickness, float r, float g, float b) {
+void draw_line_3d(Vec3 p, Vec3 q, float thickness, float r, float g, float b) {
     if (vertex_count + 6 > MAX_VERTICES) return;
 
-    float dx = x2 - x1;
-    float dy = y2 - y1;
+    Vec2 p1 = project(p);
+    Vec2 p2 = project(q);
+
+    float aspect = (float)win_w / (float)win_h;
+
+    // Direction in aspect-corrected space so thickness is uniform at all angles
+    float dx = (p2.x - p1.x) * aspect;
+    float dy =  p2.y - p1.y;
     float len = sqrtf(dx * dx + dy * dy);
     if (len < 1e-6f) return;
 
-    // Perpendicular offset (half thickness on each side)
     float nx = (-dy / len) * (thickness * 0.5f);
     float ny = ( dx / len) * (thickness * 0.5f);
-    Vec2 p1 = {x1 + nx, y1 + ny};
-    Vec2 p2 = {x1 - nx, y1 - ny};
-    Vec2 p3 = {x2 + nx, y2 + ny};
-    Vec2 p4 = {x2 - nx, y2 - ny};
-    float p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y;
-    screen_to_ndc(p1, &p1x, &p1y);
-    screen_to_ndc(p2, &p2x, &p2y);
-    screen_to_ndc(p3, &p3x, &p3y);
-    screen_to_ndc(p4, &p4x, &p4y);
+
+    // Undo aspect scaling on X when stepping back into NDC
+    nx /= aspect;
+
+    Vec2 v1 = {p1.x + nx, p1.y + ny};
+    Vec2 v2 = {p1.x - nx, p1.y - ny};
+    Vec2 v3 = {p2.x + nx, p2.y + ny};
+    Vec2 v4 = {p2.x - nx, p2.y - ny};
 
     // Triangle 1
-    vertices[vertex_count++] = (Vertex){p1x, p1y, r, g, b};
-    vertices[vertex_count++] = (Vertex){p2x, p2y, r, g, b};
-    vertices[vertex_count++] = (Vertex){p3x, p3y, r, g, b};
+    vertices[vertex_count++] = (Vertex){v1.x, v1.y, r, g, b};
+    vertices[vertex_count++] = (Vertex){v2.x, v2.y, r, g, b};
+    vertices[vertex_count++] = (Vertex){v3.x, v3.y, r, g, b};
     // Triangle 2
-    vertices[vertex_count++] = (Vertex){p2x, p2y, r, g, b};
-    vertices[vertex_count++] = (Vertex){p4x, p4y, r, g, b};
-    vertices[vertex_count++] = (Vertex){p3x, p3y, r, g, b};
+    vertices[vertex_count++] = (Vertex){v2.x, v2.y, r, g, b};
+    vertices[vertex_count++] = (Vertex){v4.x, v4.y, r, g, b};
+    vertices[vertex_count++] = (Vertex){v3.x, v3.y, r, g, b};
 }
 
 // --- File loader ---
@@ -196,9 +197,11 @@ int main(void) {
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)(2 * sizeof(float)));
     glEnableVertexAttribArray(1);
     double last_time = glfwGetTime();
-    float radius = 40;
-    Vec3 C = {0.70f,-0.8f,1.0f};
-    Vec3 P = {-0.5,0.5,2.0f};
+    float CIRCLE = 40;
+    Vec3 C = {0.70f,-0.8f,2.0f};
+    float radius = 0.2f;
+    float vx = 2.0f;
+    float vy = 2.0f;
 
     // Render loop
     while (!glfwWindowShouldClose(window)) {
@@ -215,13 +218,30 @@ int main(void) {
 
         // 1. Clear array
         clear_lines();
-        draw_axis();
-        // 2. Do ALL your math & drawing here in C
+        //draw_axis();
+        // 2. Do ALL math & drawing here in C
+        project_filled_polygon(C,radius,CIRCLE,0.17,0.8,0.3);
+        float aspect = (float)win_w / (float)win_h;
+        float max_x = aspect * C.z;
+        float max_y = C.z;
 
-        project_filled_polygon(P,0.2,radius,0.77,0.8,0.3);
-        project_filled_polygon(C,0.2,radius,0.17,0.8,0.3);
+        if (C.x + radius >= max_x) {
+            C.x = max_x - radius;
+            vx = -fabsf(vx);
+        } else if (C.x - radius <= -max_x) {
+            C.x = -max_x + radius;
+            vx = fabsf(vx);
+        }
 
-        printf("FPS: %.1f\n", 1.0 / dt);
+        if (C.y + radius >= max_y) {
+            C.y = max_y - radius;
+            vy = -fabsf(vy);
+        } else if (C.y - radius <= -max_y) {
+            C.y = -max_y + radius;
+            vy = fabsf(vy);
+        }
+        C.x += vx *dt;
+        C.y += vy*dt;
 
         // 3. Upload & draw in one call
         glUseProgram(program);
