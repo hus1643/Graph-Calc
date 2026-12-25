@@ -6,25 +6,43 @@
 
 #define MAX_VERTICES 200000
 #define PI 3.14159265358979323846f
-void draw_line(float x1, float y1, float x2, float y2, float thickness, float r, float g, float b);
+
+// Camera / coordinate space (edit freely in C)
+//static float cam_scale = 50.0f; // pixels per math unit
+static int win_w = 800, win_h = 600;
+
 // Each vertex is (x, y, r, g, b) in math coordinates
 typedef struct {
     float x, y;
     float r, g, b;
 } Vertex;
-typedef struct Vec2
-{
+typedef struct Vec2{
     float x;
     float y;
 }Vec2;
 
+typedef struct Vec3{
+    float x;
+    float y;
+    float z;
+}Vec3;
+
+
+void draw_line(float x1, float y1, float x2, float y2, float thickness, float r, float g, float b);
+void project_filled_polygon(Vec3 centre, float radius, int segments, float r, float g, float b);
+
+Vec3 vec3Add(Vec3 P, Vec3 Q){
+    return (Vec3){P.x + Q.x,P.y+Q.y,P.z+Q.z};
+}
+Vec2 project(Vec3 P) {
+    if (P.z == 0) P.z = 1;
+    float aspect = (float)win_w / (float)win_h;
+    return (Vec2){ (P.x / P.z) / aspect, P.y / P.z };
+}
 
 static Vertex vertices[MAX_VERTICES];
 static int vertex_count = 0;
 
-// Camera / coordinate space (edit freely in C)
-//static float cam_scale = 50.0f; // pixels per math unit
-static int win_w = 800, win_h = 600;
 
 // Convert screen coords -> OpenGL NDC [-1, 1]
 static void screen_to_ndc(Vec2 sc, float *nx, float *ny) {
@@ -56,31 +74,6 @@ void draw_polygon(Vec2 centre, float radius, int segments,float r, float g, floa
     }
 }
 
-void draw_filled_polygon(Vec2 centre, float radius, int segments, float r, float g, float b) {
-    if (vertex_count + segments * 3 > MAX_VERTICES) return;
-    float angleOffset;
-    if(segments % 2 == 0){
-        angleOffset = PI/4;
-    }else{
-        angleOffset = PI/2;
-    }
-    float ncx, ncy;
-    screen_to_ndc(centre, &ncx, &ncy);
-
-    for (int i = 0; i < segments; i++) {
-        float a1 = (2.0f * PI * i) / segments;
-        float a2 = (2.0f * PI * (i + 1)) / segments;
-        Vec2 p1 = {centre.x + cosf(a1+angleOffset) * radius, centre.y + sinf(a1+angleOffset) * radius};
-        Vec2 p2 = {centre.x + cosf(a2+angleOffset) * radius, centre.y + sinf(a2+angleOffset) * radius};
-        float x1, y1, x2, y2;
-        screen_to_ndc(p1, &x1, &y1);
-        screen_to_ndc(p2, &x2, &y2);
-
-        vertices[vertex_count++] = (Vertex){ncx, ncy, r, g, b};
-        vertices[vertex_count++] = (Vertex){x1, y1, r, g, b};
-        vertices[vertex_count++] = (Vertex){x2, y2, r, g, b};
-    }
-}
 Vec2 rotate(Vec2 Centre, Vec2 p,float angle){
     float c = cosf(angle);
     float s = sinf(angle);
@@ -97,6 +90,7 @@ void draw_axis(void) {
     draw_line(0.0f, win_h * 0.5f, win_w, win_h*0.5f, weight*2.0f,0.15f, 0.15f, 0.15f);
     draw_line(win_w* 0.5f, 0.0f, win_w*0.5f, win_h, weight*2.0f,0.15f, 0.15f, 0.15f);
 }
+
 
 void draw_line(float x1, float y1, float x2, float y2, float thickness, float r, float g, float b) {
     if (vertex_count + 6 > MAX_VERTICES) return;
@@ -155,7 +149,7 @@ int main(void) {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
+    //glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
 
     GLFWwindow* window = glfwCreateWindow(win_w, win_h, "Math Engine", NULL, NULL);
     glfwMakeContextCurrent(window);
@@ -163,7 +157,7 @@ int main(void) {
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
     gladLoadGLLoader((GLADloadproc)glfwGetProcAddress);
 
-    //glfwGetFramebufferSize(window, &win_w, &win_h);
+    glfwGetFramebufferSize(window, &win_w, &win_h);
     glViewport(0, 0, win_w, win_h);
 
     // Compile pass-through shaders once
@@ -203,13 +197,16 @@ int main(void) {
     glEnableVertexAttribArray(1);
     double last_time = glfwGetTime();
     float radius = 40;
-    float vx = 200.0f;
-    Vec2 C = {win_w*0.5f,win_h*0.5f};
+    Vec3 C = {0.70f,-0.8f,1.0f};
+    Vec3 P = {-0.5,0.5,2.0f};
+
     // Render loop
     while (!glfwWindowShouldClose(window)) {
         double now = glfwGetTime();
         float dt = (float)(now - last_time);
         last_time = now;
+        if (dt > 0.05f)
+            dt = 0.05f;
         if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
             glfwSetWindowShouldClose(window, GLFW_TRUE);
         }
@@ -220,15 +217,12 @@ int main(void) {
         clear_lines();
         draw_axis();
         // 2. Do ALL your math & drawing here in C
-        draw_filled_polygon(C,radius,40,0.20f,0.84f,0.14f);
-        C.x += vx*dt;
-        draw_filled_polygon((Vec2){100,400},30.0f,4,0.50f,0.23f,0.80f);
-        if(C.x + radius >= win_w || C.x - radius <= 0){
-            vx= -vx;
-        }
+
+        project_filled_polygon(P,0.2,radius,0.77,0.8,0.3);
+        project_filled_polygon(C,0.2,radius,0.17,0.8,0.3);
+
         printf("FPS: %.1f\n", 1.0 / dt);
-        if (dt > 0.05f)
-            dt = 0.05f;
+
         // 3. Upload & draw in one call
         glUseProgram(program);
         glBindVertexArray(VAO);
@@ -245,4 +239,30 @@ int main(void) {
     glDeleteProgram(program);
     glfwTerminate();
     return 0;
+}
+
+void project_filled_polygon(Vec3 centre, float radius, int segments, float r, float g, float b) {
+    if (vertex_count + segments * 3 > MAX_VERTICES) return;
+    float angleOffset = -PI/2;
+    Vec2 projected_centre = project(centre);
+
+    for (int i = 0; i < segments; i++) {
+        float a1 = (2.0f * PI * i) / segments;
+        float a2 = (2.0f * PI * (i + 1)) / segments;
+        Vec3 p1 = {
+            centre.x + cosf(a1+angleOffset) * radius, 
+            centre.y + sinf(a1+angleOffset) * radius,
+            centre.z
+        };
+        Vec3 p2 = {
+            centre.x + cosf(a2+angleOffset) * radius, 
+            centre.y + sinf(a2+angleOffset) * radius,
+            centre.z
+        };
+        Vec2 q1 = project(p1);
+        Vec2 q2 = project(p2);
+        vertices[vertex_count++] = (Vertex){projected_centre.x, projected_centre.y, r, g, b};
+        vertices[vertex_count++] = (Vertex){q1.x, q1.y, r, g, b};
+        vertices[vertex_count++] = (Vertex){q2.x, q2.y, r, g, b};
+    }
 }
