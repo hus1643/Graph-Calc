@@ -6,7 +6,7 @@
 
 #define MAX_VERTICES 200000
 #define PI 3.14159265358979323846f
-#define  CIRCLE 25
+#define  CIRCLE 30
 // Camera / coordinate space (edit freely in C)
 //static float cam_scale = 50.0f; // pixels per math unit
 static int win_w = 800, win_h = 600;
@@ -237,17 +237,15 @@ int main(void) {
     glEnableVertexAttribArray(1);
     double last_time = glfwGetTime();
     Body bodies[] = {
-        { { 0.7f, -0.8f, 1.5f}, { 1.2f, 1.0f, 0.0f}, .radius = 0.2f, 0.6f, 0.2f, 0.8f },
-        { {-0.5f,  0.5f, 2.0f}, {-0.9f, 1.1f, 0.0f}, .radius = 0.2f, 0.2f, 0.2f, 0.8f },
+        { {0.7f, -0.8f, 1.5f}, {1.2f, 1.0f, 0.0f}, .radius = 0.42f, 0.64f, 0.2f, 0.8f },
+        { {0.5f,  0.5f, 2.0f}, {0.5f, 1.1f, 0.0f}, .radius = 0.37f, 0.52f, 0.62f, 0.8f },
+        { {-0.5f,  -0.5f, 2.0f}, {-0.8f, 1.2f, 0.0f}, .radius = 0.27f, 0.92f, 0.1f, 0.6f },
+        { {-0.5f,  -0.5f, 2.0f}, {-0.9f, 2.1f, 0.0f}, .radius = 0.32f, 0.42f, 0.52f, 0.61f },
+        { {-0.2f,  0.2f, 2.0f}, {0.9f, 1.2f, 0.0f}, .radius = 0.3f, 0.71f, 0.8f, 0.8f },
+        { {0.5f,  0.1f, 2.0f}, {-0.5f, 1.6f, 0.0f}, .radius = 0.22f, 0.45f, 0.6f, 0.8f },
     };
     int count = sizeof(bodies) / sizeof(bodies[0]);
 
-
-    Vec3 C = {0.0f,0.0f,2.0f};
-    Vec3 P = {0.0f,0.1f,1.0f};
-    float radius = 0.2f;
-
-    float angle = 1.0f;
     // Render loop
     while (!glfwWindowShouldClose(window)) {
         double now = glfwGetTime();
@@ -258,12 +256,14 @@ int main(void) {
         if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
             glfwSetWindowShouldClose(window, GLFW_TRUE);
         }
-        glClearColor(0.96f, 0.96f, 0.96f, 1.0f);
+        glClearColor(0.06f, 0.06f, 0.06f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
 
         // 1. Clear array
         clearLines();
-        drawAxis();
+        drawAxis();           
+        // 2. Do ALL math & drawing here in C
+
         for (int i = 0; i < count; i++) {
             bodies[i].pos.x += bodies[i].vel.x * dt;
             bodies[i].pos.y += bodies[i].vel.y * dt;
@@ -272,19 +272,7 @@ int main(void) {
             drawShapeFilled(bodies[i].pos, bodies[i].radius, CIRCLE,
                 bodies[i].r, bodies[i].g, bodies[i].b);
         }
-            
-        // 2. Do ALL math & drawing here in C
-        Vec3 rotP = rotateY(C, P, angle += 1.0f * dt);
 
-        if (rotP.z > C.z) {
-            // P is behind C: draw P first, then C on top
-            drawShapeFilled(rotP, radius, CIRCLE, 0.77f, 0.1f, 0.3f);
-            drawShapeFilled(C, radius, CIRCLE, 0.17f, 0.8f, 0.3f);
-        } else {
-            // P is in front of C: draw C first, then P on top
-            drawShapeFilled(C, radius, CIRCLE, 0.17f, 0.8f, 0.3f);
-            drawShapeFilled(rotP, radius, CIRCLE, 0.77f, 0.1f, 0.3f);
-        }
         // 3. Upload & draw in one call
         glUseProgram(program);
         glBindVertexArray(VAO);
