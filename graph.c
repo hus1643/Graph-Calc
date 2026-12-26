@@ -166,7 +166,54 @@ void drawLine(Vec3 p, Vec3 q, float thickness, float r, float g, float b) {
     vertices[vertex_count++] = (Vertex){v4.x, v4.y, r, g, b};
     vertices[vertex_count++] = (Vertex){v3.x, v3.y, r, g, b};
 }
+void drawShapeFilled(Vec3 centre, float radius, int segments, float r, float g, float b) {
+    if (segments < 3 || vertex_count + segments * 3 > MAX_VERTICES) return;
 
+    float z = (centre.z < 0.01f) ? 0.01f : centre.z;
+    float aspect = (float)WIN_W / (float)WIN_H;
+
+    // Precompute projection scale once (since z is constant for the whole shape)
+    float inv_zx = 1.0f / (z * aspect);
+    float inv_zy = 1.0f / z;
+
+    float cx = centre.x * inv_zx;
+    float cy = centre.y * inv_zy;
+
+    // Step angle and rotation matrix constants (only trig calls in the entire function)
+    float step = (2.0f * PI) / segments;
+    float cos_step = cosf(step);
+    float sin_step = sinf(step);
+
+    // Align bottom edge flat for any regular n-gon
+    float start_angle = -PI * 0.5f - (PI / segments);
+
+    // Initial offset vector on the circle in world space
+    float rx = cosf(start_angle) * radius;
+    float ry = sinf(start_angle) * radius;
+
+    // Previous projected vertex
+    float prev_x = cx + rx * inv_zx;
+    float prev_y = cy + ry * inv_zy;
+
+    for (int i = 0; i < segments; i++) {
+        // Rotate offset vector by one step
+        float next_rx = rx * cos_step - ry * sin_step;
+        float next_ry = rx * sin_step + ry * cos_step;
+        rx = next_rx;
+        ry = next_ry;
+
+        // Current projected vertex
+        float curr_x = cx + rx * inv_zx;
+        float curr_y = cy + ry * inv_zy;
+
+        vertices[vertex_count++] = (Vertex){cx,     cy,     r, g, b};
+        vertices[vertex_count++] = (Vertex){prev_x, prev_y, r, g, b};
+        vertices[vertex_count++] = (Vertex){curr_x, curr_y, r, g, b};
+
+        prev_x = curr_x;
+        prev_y = curr_y;
+    }
+}
 // --- File loader ---
 static char* read_file(const char* path) {
     FILE* f = fopen(path, "rb");
@@ -191,6 +238,12 @@ void whichGPU(void){
     printf("Renderer: %s\n", glGetString(GL_RENDERER));
     printf("Vendor:   %s\n", glGetString(GL_VENDOR));
     printf("Version:  %s\n", glGetString(GL_VERSION));
+}
+float dist(Vec3 a,Vec3 b){
+    float x = (b.x - a.x);
+    float y = (b.y - a.y);
+    float z = (b.z - a.z);
+    return sqrt(x*x + y*y +z*z);
 }
 int main(void) {
     glfwInit();
@@ -248,20 +301,18 @@ int main(void) {
     whichGPU();
     // ----------------------------------------------------------------------------- //
     double last_time = glfwGetTime();
-    int MAX_BALLS = 800;
+    int MAX_BALLS = 20;
     Body bodies[MAX_BALLS]; 
     for(int i = 0; i < MAX_BALLS; i++){
-	bodies[i].pos = (Vec3){random_f(-3.0f,3.0f),random_f(-3.0f,3.0f),3.0f};
-	bodies[i].vel = (Vec3){random_f(-2.3f,2.95f),random_f(0.3f,2.95f),0.0f};
-	bodies[i].radius = 0.05;
+	bodies[i].pos = (Vec3){random_f(-3.0f,3.0f),random_f(-2.0f,3.0f),1.0f};
+	bodies[i].vel = (Vec3){random_f(-0.3f,0.95f),random_f(0.3f,0.95f),0.0f};
+	bodies[i].radius = 0.25;
 	bodies[i].r = random_f(0.3f,0.9f);
 	bodies[i].g = random_f(0.3f,0.9f);
 	bodies[i].b = random_f(0.3f,0.9f);
     }
 
-    //random_f(0.3f,0.95f),
     // Render loop
-    Vec3 obj = {-2.0f,0.0f,2.0f};
     while (!glfwWindowShouldClose(window)) {
         double now = glfwGetTime();
         float dt = (float)(now - last_time);
@@ -278,12 +329,28 @@ int main(void) {
         clearLines();
         drawAxis();           
         // 2. Do ALL math & drawing here in C
-        for (int i = 0; i < MAX_BALLS; i++) {
-            bodies[i].pos.x += bodies[i].vel.x * dt;
-            bodies[i].pos.y += bodies[i].vel.y * dt;
-            bounce_in_screen(&bodies[i]); 
-            drawShapeFilled(bodies[i].pos, bodies[i].radius, CIRCLE, bodies[i].r, bodies[i].g, bodies[i].b);
-        }
+
+        bodies[0].pos.x += bodies[0].vel.x * dt;
+        bodies[0].pos.y += bodies[0].vel.y * dt;
+        bounce_in_screen(&bodies[0]); 
+        drawShapeFilled(bodies[0].pos, bodies[0].radius, CIRCLE, bodies[0].r, bodies[0].g, bodies[0].b);
+
+	bodies[8].pos.x += bodies[8].vel.x * dt;
+        bodies[8].pos.y += bodies[8].vel.y * dt;
+        bounce_in_screen(&bodies[8]); 
+        drawShapeFilled(bodies[8].pos, bodies[8].radius, CIRCLE, bodies[8].r, bodies[8].g, bodies[8].b);
+	
+	// check if they are intersecting
+	if(dist(bodies[0].pos,bodies[8].pos) < bodies[8].radius + bodies[0].radius){
+	    bodies[0].r = 0.9f;
+	    bodies[0].g = 0.9f;
+	    bodies[0].b = 0.9f;
+	}else{
+	    bodies[0].r = 0.9f;
+	    bodies[0].g = 0.1f;
+	    bodies[0].b = 0.2f;
+
+	}
 
         // 3. Upload & draw in one call
         glUseProgram(program);
@@ -302,51 +369,4 @@ int main(void) {
     glfwTerminate();
     return 0;
 }
-void drawShapeFilled(Vec3 centre, float radius, int segments, float r, float g, float b) {
-    if (segments < 3 || vertex_count + segments * 3 > MAX_VERTICES) return;
 
-    float z = (centre.z < 0.01f) ? 0.01f : centre.z;
-    float aspect = (float)WIN_W / (float)WIN_H;
-
-    // Precompute projection scale once (since z is constant for the whole shape)
-    float inv_zx = 1.0f / (z * aspect);
-    float inv_zy = 1.0f / z;
-
-    float cx = centre.x * inv_zx;
-    float cy = centre.y * inv_zy;
-
-    // Step angle and rotation matrix constants (only trig calls in the entire function)
-    float step = (2.0f * PI) / segments;
-    float cos_step = cosf(step);
-    float sin_step = sinf(step);
-
-    // Align bottom edge flat for any regular n-gon
-    float start_angle = -PI * 0.5f - (PI / segments);
-
-    // Initial offset vector on the circle in world space
-    float rx = cosf(start_angle) * radius;
-    float ry = sinf(start_angle) * radius;
-
-    // Previous projected vertex
-    float prev_x = cx + rx * inv_zx;
-    float prev_y = cy + ry * inv_zy;
-
-    for (int i = 0; i < segments; i++) {
-        // Rotate offset vector by one step
-        float next_rx = rx * cos_step - ry * sin_step;
-        float next_ry = rx * sin_step + ry * cos_step;
-        rx = next_rx;
-        ry = next_ry;
-
-        // Current projected vertex
-        float curr_x = cx + rx * inv_zx;
-        float curr_y = cy + ry * inv_zy;
-
-        vertices[vertex_count++] = (Vertex){cx,     cy,     r, g, b};
-        vertices[vertex_count++] = (Vertex){prev_x, prev_y, r, g, b};
-        vertices[vertex_count++] = (Vertex){curr_x, curr_y, r, g, b};
-
-        prev_x = curr_x;
-        prev_y = curr_y;
-    }
-}
