@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#define MAX_VERTICES 200000
+#define MAX_VERTICES 800000
 #define PI 3.14159265358979323846f
 enum { CIRCLE = 30 ,SQUARE = 4, TRIANGLE = 3, PENTAGON = 5 };
 static int WIN_W = 800, WIN_H = 600;
@@ -73,6 +73,11 @@ static int vertex_count = 0;
 // --- C Drawing Helpers ---
 void clearLines(void) {
     vertex_count = 0;
+}
+
+float random_f(float min, float max) {
+    float scale = (float)rand() / (float)RAND_MAX; // [0.0, 1.0]
+    return min + scale * (max - min);              // [min, max]
 }
 // specify thikness of the borders
 void drawShape(Vec3 centre, float radius, int segments, float thickness, float r, float g, float b) {
@@ -243,17 +248,20 @@ int main(void) {
     whichGPU();
     // ----------------------------------------------------------------------------- //
     double last_time = glfwGetTime();
-    Body bodies[] = {
-        { {0.7f, -0.8f, 2.5f}, {1.2f, 1.0f, 0.0f}, .radius = 0.35f, 0.64f, 0.2f, 0.8f },
-        { {0.5f,  0.5f, 2.0f}, {0.5f, 1.1f, 0.0f}, .radius = 0.37f, 0.52f, 0.62f, 0.8f },
-        { {-0.5f,  -0.5f, 2.0f}, {-0.8f, 1.2f, 0.0f}, .radius = 0.27f, 0.92f, 0.1f, 0.6f },
-        { {-0.5f,  -0.5f, 2.0f}, {-0.9f, 2.1f, 0.0f}, .radius = 0.32f, 0.42f, 0.52f, 0.61f },
-        { {-0.2f,  0.2f, 2.0f}, {0.9f, 1.2f, 0.0f}, .radius = 0.3f, 0.71f, 0.8f, 0.8f },
-        { {0.5f,  0.1f, 2.0f}, {-0.5f, 1.6f, 0.0f}, .radius = 0.22f, 0.45f, 0.6f, 0.8f },
-    };
-    int count = sizeof(bodies) / sizeof(bodies[0]);
+    int MAX_BALLS = 800;
+    Body bodies[MAX_BALLS]; 
+    for(int i = 0; i < MAX_BALLS; i++){
+	bodies[i].pos = (Vec3){random_f(-3.0f,3.0f),random_f(-3.0f,3.0f),3.0f};
+	bodies[i].vel = (Vec3){random_f(-2.3f,2.95f),random_f(0.3f,2.95f),0.0f};
+	bodies[i].radius = 0.05;
+	bodies[i].r = random_f(0.3f,0.9f);
+	bodies[i].g = random_f(0.3f,0.9f);
+	bodies[i].b = random_f(0.3f,0.9f);
+    }
 
+    //random_f(0.3f,0.95f),
     // Render loop
+    Vec3 obj = {-2.0f,0.0f,2.0f};
     while (!glfwWindowShouldClose(window)) {
         double now = glfwGetTime();
         float dt = (float)(now - last_time);
@@ -270,14 +278,10 @@ int main(void) {
         clearLines();
         drawAxis();           
         // 2. Do ALL math & drawing here in C
-        drawShapeFilled((Vec3){0,0,1},0.2,TRIANGLE,0.1,0.44,0.44);
-        drawShapeFilled((Vec3){0,-0.5,1},0.2,SQUARE,0.1,0.44,0.44);
-        drawShapeFilled((Vec3){0.5,-0.5,1},0.2,PENTAGON,0.1,0.44,0.44);
-
-        for (int i = 0; i < count; i++) {
+        for (int i = 0; i < MAX_BALLS; i++) {
             bodies[i].pos.x += bodies[i].vel.x * dt;
             bodies[i].pos.y += bodies[i].vel.y * dt;
-            bounce_in_screen(&bodies[i]);
+            bounce_in_screen(&bodies[i]); 
             drawShapeFilled(bodies[i].pos, bodies[i].radius, CIRCLE, bodies[i].r, bodies[i].g, bodies[i].b);
         }
 
