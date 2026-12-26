@@ -11,7 +11,7 @@ static int WIN_W = 800, WIN_H = 600;
 
 // Each vertex is (x, y, r, g, b) in math coordinates
 typedef struct {
-    float x, y;
+    float x, y,z;
     float r, g, b;
 } Vertex;
 
@@ -304,9 +304,9 @@ int main(void) {
     int MAX_BALLS = 20;
     Body bodies[MAX_BALLS]; 
     for(int i = 0; i < MAX_BALLS; i++){
-	bodies[i].pos = (Vec3){random_f(-3.0f,3.0f),random_f(-2.0f,3.0f),1.0f};
+	bodies[i].pos = (Vec3){random_f(-3.0f,3.0f),random_f(-2.0f,3.0f),0.5f};
 	bodies[i].vel = (Vec3){random_f(-0.3f,0.95f),random_f(0.3f,0.95f),0.0f};
-	bodies[i].radius = 0.25;
+	bodies[i].radius = 0.10;
 	bodies[i].r = random_f(0.3f,0.9f);
 	bodies[i].g = random_f(0.3f,0.9f);
 	bodies[i].b = random_f(0.3f,0.9f);
